@@ -1,0 +1,33 @@
+name: Sync Cinema Catalog to Cloudflare D1
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *'
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout private scripts
+        uses: actions/checkout@v4
+        with:
+          repository: official-Arvind/cinema-nas-worker
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: _priv
+          sparse-checkout: scripts
+      - name: Install rclone
+        run: curl -fsSL --retry 3 https://downloads.rclone.org/rclone-current-linux-amd64.zip -o /tmp/rclone.zip && unzip -q /tmp/rclone.zip -d /tmp && sudo mv /tmp/rclone-*-linux-amd64/rclone /usr/local/bin/rclone && sudo chmod +x /usr/local/bin/rclone && rm -rf /tmp/rclone.zip /tmp/rclone-*-linux-amd64
+      - name: Restore rclone config
+        env:
+          RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
+        run: |
+          mkdir -p ~/.config/rclone
+          echo "$RCLONE_CONF_B64" | base64 -d > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+      - name: Sync Drive + Artwork -> Cloudflare D1
+        env:
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+          CINEMA_API_BASE: https://hub.rojgardirect.com
+        run: python3 _priv/scripts/sync_catalog.py
